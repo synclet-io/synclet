@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/synclet-io/synclet/compare/synclet-v1.1.0...synclet-v1.2.0) (2026-12-01)
+
+
+### Features
+
+* **coordinator:** write sync start, state and result lines to the job log ([#62](https://github.com/synclet-io/synclet/issues/62)) ([948d61d](https://github.com/synclet-io/synclet/commit/948d61df67d8895f3a0b605ed1c6b9c5a34689f9))
+
 ## [1.1.0](https://github.com/synclet-io/synclet/compare/synclet-v1.0.0...synclet-v1.1.0) (2026-11-07)
 
 
