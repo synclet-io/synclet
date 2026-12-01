@@ -163,6 +163,9 @@ func Run(ctx context.Context, cfg Config) error {
 		completionReq.ErrorMessage = fmt.Sprintf("destination connector exited with code %d", destExit)
 	}
 
+	reporter.QueueLog(exitLine(sourceExit, destExit))
+	reporter.QueueLog(resultLine(stats, completionReq.GetErrorMessage()))
+
 	reporter.QueueCompletion(completionReq)
 
 	slog.Info("coordinator: completed", "job_id", cfg.JobID, "records_read", stats.RecordsRead)
@@ -221,7 +224,9 @@ func runPipeline(ctx context.Context, cfg Config, reporter *Reporter) (*pipeline
 	routeCfg.Transformer = transformer
 	routeCfg.Redactor = connectorConfigRedactor(cfg.SecretsDir)
 
-	return pipelineexec.Run(ctx, sourceStdout, destStdin, destStdout, handler, routeCfg, nil)
+	reporter.QueueLog(startLine(cfg, routeCfg.Catalog))
+
+	return pipelineexec.Run(ctx, sourceStdout, destStdin, destStdout, stateLoggingHandler{Handler: handler, log: reporter, redactor: routeCfg.Redactor}, routeCfg, nil)
 }
 
 // routerConfig gives the router the source catalog, a namespace rewriter when
