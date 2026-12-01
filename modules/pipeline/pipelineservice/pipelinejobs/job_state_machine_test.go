@@ -104,7 +104,9 @@ func (j *jobStateJobs) MarkRunning(_ context.Context, _ uuid.UUID) (bool, error)
 		return false, nil
 	}
 
+	now := time.Now()
 	j.s.job.Status = pipelineservice.JobStatusRunning
+	j.s.job.HeartbeatAt = &now
 
 	return true, nil
 }
@@ -391,4 +393,113 @@ func TestFailStaleJobs_FailsStaleRunningJob(t *testing.T) {
 	assert.Equal(t, pipelineservice.JobStatusFailed, storage.job.Status)
 	require.NotNil(t, storage.job.Error)
 	assert.Contains(t, *storage.job.Error, "heartbeat timeout")
+}
+
+func TestStaleJobError(t *testing.T) {
+	const (
+		heartbeatTimeout = 30 * time.Second
+		startingTimeout  = 10 * time.Minute
+	)
+
+	now := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) *time.Time {
+		at := now.Add(-d)
+
+		return &at
+	}
+
+	tests := []struct {
+		name string
+		job  pipelineservice.Job
+		want string
+	}{
+		{
+			name: "starting job without a heartbeat waits for its worker",
+			job:  pipelineservice.Job{Status: pipelineservice.JobStatusStarting, StartedAt: ago(5 * time.Minute)},
+		},
+		{
+			name: "starting job past the starting timeout",
+			job:  pipelineservice.Job{Status: pipelineservice.JobStatusStarting, StartedAt: ago(11 * time.Minute)},
+			want: "sync did not start within 10m0s",
+		},
+		{
+			name: "starting job with a live worker past the starting timeout",
+			job: pipelineservice.Job{
+				Status: pipelineservice.JobStatusStarting, StartedAt: ago(11 * time.Minute), HeartbeatAt: ago(5 * time.Second),
+			},
+			want: "sync did not start within 10m0s",
+		},
+		{
+			name: "starting job whose worker went silent",
+			job: pipelineservice.Job{
+				Status: pipelineservice.JobStatusStarting, StartedAt: ago(2 * time.Minute), HeartbeatAt: ago(time.Minute),
+			},
+			want: "worker heartbeat timeout",
+		},
+		{
+			name: "running job with a fresh heartbeat",
+			job: pipelineservice.Job{
+				Status: pipelineservice.JobStatusRunning, StartedAt: ago(time.Hour), HeartbeatAt: ago(5 * time.Second),
+			},
+		},
+		{
+			name: "running job whose worker went silent",
+			job: pipelineservice.Job{
+				Status: pipelineservice.JobStatusRunning, StartedAt: ago(time.Hour), HeartbeatAt: ago(time.Minute),
+			},
+			want: "worker heartbeat timeout",
+		},
+		{
+			name: "running job that never sent a heartbeat",
+			job:  pipelineservice.Job{Status: pipelineservice.JobStatusRunning, StartedAt: ago(11 * time.Minute)},
+			want: "worker never sent heartbeat",
+		},
+		{
+			name: "finished job",
+			job: pipelineservice.Job{
+				Status: pipelineservice.JobStatusCompleted, StartedAt: ago(time.Hour), HeartbeatAt: ago(time.Hour),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := staleJobError(&tt.job, now, heartbeatTimeout, startingTimeout)
+			if tt.want == "" {
+				assert.Empty(t, got)
+
+				return
+			}
+
+			assert.Contains(t, got, tt.want)
+		})
+	}
+}
+
+func TestFailStaleJobs_KeepsStartingJobWithoutHeartbeat(t *testing.T) {
+	storage := newJobStateStorage(pipelineservice.JobStatusStarting)
+	claimed := time.Now().Add(-2 * time.Minute)
+	storage.job.StartedAt = &claimed
+	storage.job.HeartbeatAt = nil
+
+	uc := NewFailStaleJobs(nil, storage, NewUpdateJobStatus(storage), pipelineservice.Config{
+		HeartbeatTimeout: 30 * time.Second,
+		StartingTimeout:  10 * time.Minute,
+	})
+
+	failed, err := uc.Execute(context.Background())
+	require.NoError(t, err)
+
+	assert.Zero(t, failed)
+	assert.Equal(t, pipelineservice.JobStatusStarting, storage.job.Status)
+}
+
+func TestMarkJobRunning_StampsHeartbeat(t *testing.T) {
+	storage := newJobStateStorage(pipelineservice.JobStatusStarting)
+	storage.job.HeartbeatAt = nil
+
+	require.NoError(t, NewMarkJobRunning(storage).Execute(context.Background(), MarkJobRunningParams{ID: storage.job.ID}))
+
+	assert.Equal(t, pipelineservice.JobStatusRunning, storage.job.Status)
+	assert.NotNil(t, storage.job.HeartbeatAt)
 }

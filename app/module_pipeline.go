@@ -102,6 +102,7 @@ type pipelineConfig struct {
 	ConnectorTaskPendingTimeout   time.Duration            `env:"CONNECTOR_TASK_PENDING_TIMEOUT" envDefault:"1m"`
 	DefaultMaxAttempts            int                      `env:"DEFAULT_MAX_ATTEMPTS" envDefault:"3"`
 	HeartbeatTimeout              time.Duration            `env:"HEARTBEAT_TIMEOUT" envDefault:"30s"`
+	StartingTimeout               time.Duration            `env:"STARTING_TIMEOUT" envDefault:"10m"`
 	ExecutorSilenceTimeout        time.Duration            `env:"EXECUTOR_SILENCE_TIMEOUT" envDefault:"60s"`
 	ConnectionCheckTimeout        time.Duration            `env:"CONNECTION_CHECK_TIMEOUT" envDefault:"2m"`
 	ConnectorTaskPollInterval     time.Duration            `env:"CONNECTOR_TASK_POLL_INTERVAL" envDefault:"500ms"`
@@ -258,6 +259,7 @@ func newPipelineServiceConfig(cfg *pipelineConfig) pipelineservice.Config {
 		RegistryFetchTimeout:          cfg.RegistryFetchTimeout,
 		RegistryAllowPrivateAddresses: cfg.RegistryAllowPrivateAddresses,
 		HeartbeatTimeout:              cfg.HeartbeatTimeout,
+		StartingTimeout:               cfg.StartingTimeout,
 		ExecutorSilenceTimeout:        cfg.ExecutorSilenceTimeout,
 		JobClaimTimeout:               cfg.Jobs.ClaimTimeout,
 		LogArchiveEnabled:             cfg.LogArchive.Backend != logArchiveBackendNone,
