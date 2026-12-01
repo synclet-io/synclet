@@ -214,8 +214,8 @@ func NewFailStaleJobs(
 		logger:           logger,
 		storage:          storage,
 		updateJobStatus:  updateJobStatus,
-		heartbeatTimeout: config.HeartbeatTimeout,
-		startTimeout:     config.StartTimeout,
+		heartbeatTimeout: config.JobHeartbeatTimeout,
+		startTimeout:     config.JobStartTimeout,
 	}
 }
 

@@ -384,7 +384,7 @@ func TestFailStaleJobs_FailsStaleRunningJob(t *testing.T) {
 	stale := time.Now().Add(-time.Hour)
 	storage.job.HeartbeatAt = &stale
 
-	uc := NewFailStaleJobs(nil, storage, NewUpdateJobStatus(storage), pipelineservice.Config{HeartbeatTimeout: time.Minute})
+	uc := NewFailStaleJobs(nil, storage, NewUpdateJobStatus(storage), pipelineservice.Config{JobHeartbeatTimeout: time.Minute})
 
 	failed, err := uc.Execute(context.Background())
 	require.NoError(t, err)
@@ -483,8 +483,8 @@ func TestFailStaleJobs_KeepsStartingJobWithoutHeartbeat(t *testing.T) {
 	storage.job.HeartbeatAt = nil
 
 	uc := NewFailStaleJobs(nil, storage, NewUpdateJobStatus(storage), pipelineservice.Config{
-		HeartbeatTimeout: 30 * time.Second,
-		StartTimeout:     10 * time.Minute,
+		JobHeartbeatTimeout: 30 * time.Second,
+		JobStartTimeout:     10 * time.Minute,
 	})
 
 	failed, err := uc.Execute(context.Background())
