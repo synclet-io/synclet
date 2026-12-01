@@ -31,9 +31,9 @@ func catalogOf(streams ...protocol.AirbyteStream) *protocol.ConfiguredAirbyteCat
 func TestStartLine(t *testing.T) {
 	cfg := Config{SourceImage: "source:1", DestImage: "dest:2"}
 
-	assert.Equal(t, "[synclet] sync started: source source:1, destination dest:2", startLine(cfg, nil))
+	assert.Equal(t, "[synclet] starting sync: source source:1, destination dest:2", startLine(cfg, nil))
 	assert.Equal(t,
-		"[synclet] sync started: source source:1, destination dest:2, 2 streams: orders, public.users",
+		"[synclet] starting sync: source source:1, destination dest:2, 2 streams: orders, public.users",
 		startLine(cfg, catalogOf(protocol.AirbyteStream{Name: "orders"}, protocol.AirbyteStream{Name: "users", Namespace: "public"})))
 
 	streams := make([]protocol.AirbyteStream, 0, maxLoggedStreams+3)

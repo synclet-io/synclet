@@ -25,7 +25,7 @@ type lineQueue interface {
 }
 
 func startLine(cfg Config, catalog *protocol.ConfiguredAirbyteCatalog) string {
-	line := fmt.Sprintf("%ssync started: source %s, destination %s", jobLogPrefix, cfg.SourceImage, cfg.DestImage)
+	line := fmt.Sprintf("%sstarting sync: source %s, destination %s", jobLogPrefix, cfg.SourceImage, cfg.DestImage)
 	if catalog == nil {
 		return line
 	}

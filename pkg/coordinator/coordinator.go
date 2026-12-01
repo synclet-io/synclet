@@ -179,12 +179,18 @@ func runPipeline(ctx context.Context, cfg Config, reporter *Reporter) (*pipeline
 	sourceExit := filepath.Join(cfg.DataDir, "source.exitcode")
 	destExit := filepath.Join(cfg.DataDir, "dest.exitcode")
 
+	routeCfg := routerConfig(cfg)
+
+	reporter.QueueLog(startLine(cfg, routeCfg.Catalog))
+
 	sourceStdout, err := openFIFO(ctx, filepath.Join(cfg.DataDir, SourceStdoutFIFO), os.O_RDONLY, "source", sourceExit)
 	if err != nil {
 		return nil, fmt.Errorf("opening source stdout FIFO: %w", err)
 	}
 
 	defer func() { _ = sourceStdout.Close() }()
+
+	reporter.QueueLog(jobLogPrefix + "source started")
 
 	destStdin, err := openFIFO(ctx, filepath.Join(cfg.DataDir, DestStdinFIFO), os.O_WRONLY, "destination", destExit)
 	if err != nil {
@@ -201,6 +207,8 @@ func runPipeline(ctx context.Context, cfg Config, reporter *Reporter) (*pipeline
 	}
 
 	defer func() { _ = destStdout.Close() }()
+
+	reporter.QueueLog(jobLogPrefix + "destination started")
 
 	transformer, err := loadRecordTransformer(cfg, time.Now().UTC())
 	if err != nil {
@@ -220,11 +228,8 @@ func runPipeline(ctx context.Context, cfg Config, reporter *Reporter) (*pipeline
 	})
 
 	// Route messages using the shared router.
-	routeCfg := routerConfig(cfg)
 	routeCfg.Transformer = transformer
 	routeCfg.Redactor = connectorConfigRedactor(cfg.SecretsDir)
-
-	reporter.QueueLog(startLine(cfg, routeCfg.Catalog))
 
 	return pipelineexec.Run(ctx, sourceStdout, destStdin, destStdout, stateLoggingHandler{Handler: handler, log: reporter, redactor: routeCfg.Redactor}, routeCfg, nil)
 }
