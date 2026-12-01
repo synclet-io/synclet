@@ -23,9 +23,9 @@ type Config struct {
 	// HeartbeatTimeout is how long a job may go without a heartbeat once its
 	// worker has sent one.
 	HeartbeatTimeout time.Duration
-	// StartingTimeout is how long a claimed job may stay in starting: the time
+	// StartTimeout is how long a claimed job may stay in starting: the time
 	// its worker has to come up, pull the connectors and report them started.
-	StartingTimeout time.Duration
+	StartTimeout time.Duration
 	// ExecutorSilenceTimeout is how long an executor stays listed after its
 	// last registration heartbeat.
 	ExecutorSilenceTimeout time.Duration

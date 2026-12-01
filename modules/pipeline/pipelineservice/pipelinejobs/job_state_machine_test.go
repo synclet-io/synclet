@@ -398,7 +398,7 @@ func TestFailStaleJobs_FailsStaleRunningJob(t *testing.T) {
 func TestStaleJobError(t *testing.T) {
 	const (
 		heartbeatTimeout = 30 * time.Second
-		startingTimeout  = 10 * time.Minute
+		startTimeout     = 10 * time.Minute
 	)
 
 	now := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC)
@@ -418,12 +418,12 @@ func TestStaleJobError(t *testing.T) {
 			job:  pipelineservice.Job{Status: pipelineservice.JobStatusStarting, StartedAt: ago(5 * time.Minute)},
 		},
 		{
-			name: "starting job past the starting timeout",
+			name: "starting job past the start timeout",
 			job:  pipelineservice.Job{Status: pipelineservice.JobStatusStarting, StartedAt: ago(11 * time.Minute)},
 			want: "sync did not start within 10m0s",
 		},
 		{
-			name: "starting job with a live worker past the starting timeout",
+			name: "starting job with a live worker past the start timeout",
 			job: pipelineservice.Job{
 				Status: pipelineservice.JobStatusStarting, StartedAt: ago(11 * time.Minute), HeartbeatAt: ago(5 * time.Second),
 			},
@@ -464,7 +464,7 @@ func TestStaleJobError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := staleJobError(&tt.job, now, heartbeatTimeout, startingTimeout)
+			got := staleJobError(&tt.job, now, heartbeatTimeout, startTimeout)
 			if tt.want == "" {
 				assert.Empty(t, got)
 
@@ -484,7 +484,7 @@ func TestFailStaleJobs_KeepsStartingJobWithoutHeartbeat(t *testing.T) {
 
 	uc := NewFailStaleJobs(nil, storage, NewUpdateJobStatus(storage), pipelineservice.Config{
 		HeartbeatTimeout: 30 * time.Second,
-		StartingTimeout:  10 * time.Minute,
+		StartTimeout:     10 * time.Minute,
 	})
 
 	failed, err := uc.Execute(context.Background())
