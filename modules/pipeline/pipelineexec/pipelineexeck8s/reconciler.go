@@ -3,6 +3,7 @@ package pipelineexeck8s
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/go-pnp/go-pnp/logging"
@@ -33,15 +34,23 @@ type ResourceChecker interface {
 // ResourceCleaner iterates the K8s Jobs and Secrets labelled with its owner id
 // and reconciles them against the API.
 // It handles:
-// 1. Sync jobs whose DB job is no longer active (including cancelled) → delete K8s Job, no grace
-// 2. Pod failure detection (CrashLoopBackOff, ImagePullBackOff, PodFailed) → fail job + delete K8s resources
-// 3. Orphan cleanup for task jobs and secrets → delete K8s resources
+//  1. Sync jobs whose DB job is no longer active (including cancelled) → delete K8s Job, no grace
+//  2. Pod failure detection (CrashLoopBackOff, ImagePullBackOff, PodFailed, a pod
+//     left unscheduled) → fail job + delete K8s resources
+//  3. Orphan cleanup for task jobs and secrets → delete K8s resources
 type ResourceCleaner struct {
 	client    kubernetes.Interface
 	namespace string
 	ownerID   string
 	checker   ResourceChecker
 	logger    *logging.Logger
+	// unschedulableTimeout is how long a sync pod may wait for a node before
+	// its job fails.
+	unschedulableTimeout time.Duration
+
+	// syncJobsMu keeps the full reconcile and the pod check from handling the
+	// same sync job at once.
+	syncJobsMu sync.Mutex
 }
 
 // NewReconciler creates a new K8s reconciler.
@@ -50,14 +59,16 @@ func NewReconciler(
 	namespace string,
 	ownerID string,
 	checker ResourceChecker,
+	unschedulableTimeout time.Duration,
 	logger *logging.Logger,
 ) *ResourceCleaner {
 	return &ResourceCleaner{
-		client:    client,
-		namespace: namespace,
-		ownerID:   ownerID,
-		checker:   checker,
-		logger:    logger.Named("k8s-reconciler"),
+		client:               client,
+		namespace:            namespace,
+		ownerID:              ownerID,
+		checker:              checker,
+		logger:               logger.Named("k8s-reconciler"),
+		unschedulableTimeout: unschedulableTimeout,
 	}
 }
 
@@ -66,16 +77,10 @@ func NewReconciler(
 func (r *ResourceCleaner) Reconcile(ctx context.Context, applyGrace bool) {
 	cleaned := 0
 
-	// Reconcile sync jobs (pod status checks + orphan cleanup).
-	n, err := r.reconcileSyncJobs(ctx, applyGrace)
-	if err != nil {
-		r.logger.WithError(err).Error(ctx, "failed to reconcile sync jobs")
-	}
-
-	cleaned += n
+	cleaned += r.ReconcileSyncJobs(ctx)
 
 	// Clean orphaned task jobs.
-	n, err = r.cleanupTaskJobs(ctx, applyGrace)
+	n, err := r.cleanupTaskJobs(ctx, applyGrace)
 	if err != nil {
 		r.logger.WithError(err).Error(ctx, "failed to cleanup task jobs")
 	}
@@ -107,9 +112,22 @@ func (r *ResourceCleaner) Reconcile(ctx context.Context, applyGrace bool) {
 	}
 }
 
-// reconcileSyncJobs lists its own K8s Jobs with the sync-job label, checks pod status
-// for failures, and cleans up orphans.
-func (r *ResourceCleaner) reconcileSyncJobs(ctx context.Context, applyGrace bool) (int, error) {
+// ReconcileSyncJobs removes the K8s Jobs of sync jobs that are no longer active
+// and fails the sync jobs whose pod has failed, however young the pod is. It
+// returns how many K8s Jobs it removed.
+func (r *ResourceCleaner) ReconcileSyncJobs(ctx context.Context) int {
+	r.syncJobsMu.Lock()
+	defer r.syncJobsMu.Unlock()
+
+	cleaned, err := r.reconcileSyncJobs(ctx)
+	if err != nil {
+		r.logger.WithError(err).Error(ctx, "failed to reconcile sync jobs")
+	}
+
+	return cleaned
+}
+
+func (r *ResourceCleaner) reconcileSyncJobs(ctx context.Context) (int, error) {
 	jobs, err := r.client.BatchV1().Jobs(r.namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: r.ownedSelector("synclet.io/sync-job"),
 	})
@@ -146,10 +164,6 @@ func (r *ResourceCleaner) reconcileSyncJobs(ctx context.Context, applyGrace bool
 
 			cleaned++
 
-			continue
-		}
-
-		if applyGrace && time.Since(job.CreationTimestamp.Time) < orphanGracePeriod {
 			continue
 		}
 
@@ -303,7 +317,7 @@ func (r *ResourceCleaner) checkPodFailure(ctx context.Context, k8sJobName string
 	// No pods yet means the pod may not have been scheduled; the orphan check
 	// (IsJobActive) handles truly orphaned jobs.
 	for _, pod := range pods.Items {
-		if reason := podFailureReason(&pod); reason != "" {
+		if reason := podFailureReason(&pod, time.Now(), r.unschedulableTimeout); reason != "" {
 			failure := &podFailure{reason: reason}
 			failure.sourceExitCode, failure.destExitCode = connectorExitCodes(&pod)
 
@@ -314,10 +328,18 @@ func (r *ResourceCleaner) checkPodFailure(ctx context.Context, k8sJobName string
 	return nil
 }
 
-// podFailureReason returns why the pod has failed for good, or "" when it has not.
-func podFailureReason(pod *corev1.Pod) string {
+// podFailureReason returns why the pod has failed for good at now, or "" when
+// it has not. A pod the scheduler cannot place counts as failed once it is
+// older than unschedulableTimeout; 0 never fails it.
+func podFailureReason(pod *corev1.Pod, now time.Time, unschedulableTimeout time.Duration) string {
 	if pod.Status.Phase == corev1.PodFailed {
 		return "pod failed: " + pod.Status.Reason
+	}
+
+	if unschedulableTimeout > 0 && now.Sub(pod.CreationTimestamp.Time) > unschedulableTimeout {
+		if message, unschedulable := unschedulableMessage(pod); unschedulable {
+			return fmt.Sprintf("pod not scheduled within %s: %s", unschedulableTimeout, message)
+		}
 	}
 
 	for _, status := range podContainerStatuses(pod) {
@@ -338,6 +360,22 @@ func podFailureReason(pod *corev1.Pod) string {
 	}
 
 	return ""
+}
+
+// unschedulableMessage returns the scheduler's explanation when it has found
+// no node for the pod.
+func unschedulableMessage(pod *corev1.Pod) (string, bool) {
+	if pod.Status.Phase != corev1.PodPending {
+		return "", false
+	}
+
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse && condition.Reason == corev1.PodReasonUnschedulable {
+			return condition.Message, true
+		}
+	}
+
+	return "", false
 }
 
 // connectorExitCodes returns the exit codes of the pod's terminated source and

@@ -73,7 +73,7 @@ func TestK8sReconciler_OOMKilledSourcePodFailsJobWithoutRetry(t *testing.T) {
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	pipelineexeck8s.NewReconciler(client, "default", "executor-0", checker, logger).Reconcile(ctx, true)
+	pipelineexeck8s.NewReconciler(client, "default", "executor-0", checker, 5*time.Minute, logger).Reconcile(ctx, true)
 
 	require.NotNil(t, storage.written)
 	assert.Equal(t, pipelineservice.JobStatusFailed, storage.written.Status)

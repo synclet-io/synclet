@@ -46,6 +46,8 @@ type pipelineJobsConfig struct {
 	ConnectorTaskRetention     time.Duration `env:"CONNECTOR_TASK_RETENTION_INTERVAL" envDefault:"5m"`
 	StaleConnectorTaskWatchdog time.Duration `env:"STALE_CONNECTOR_TASK_WATCHDOG_INTERVAL" envDefault:"5m"`
 	ClaimTimeout               time.Duration `env:"CLAIM_TIMEOUT" envDefault:"5m"`
+	StartTimeout               time.Duration `env:"START_TIMEOUT" envDefault:"10m"`
+	HeartbeatTimeout           time.Duration `env:"HEARTBEAT_TIMEOUT" envDefault:"30s"`
 }
 
 // pipelineRuntimeConfig holds K8s resource defaults for pipeline containers.
@@ -101,7 +103,6 @@ type pipelineConfig struct {
 	ConnectorTaskRunningTimeout   time.Duration            `env:"CONNECTOR_TASK_RUNNING_TIMEOUT" envDefault:"5m"`
 	ConnectorTaskPendingTimeout   time.Duration            `env:"CONNECTOR_TASK_PENDING_TIMEOUT" envDefault:"1m"`
 	DefaultMaxAttempts            int                      `env:"DEFAULT_MAX_ATTEMPTS" envDefault:"3"`
-	HeartbeatTimeout              time.Duration            `env:"HEARTBEAT_TIMEOUT" envDefault:"30s"`
 	ExecutorSilenceTimeout        time.Duration            `env:"EXECUTOR_SILENCE_TIMEOUT" envDefault:"60s"`
 	ConnectionCheckTimeout        time.Duration            `env:"CONNECTION_CHECK_TIMEOUT" envDefault:"2m"`
 	ConnectorTaskPollInterval     time.Duration            `env:"CONNECTOR_TASK_POLL_INTERVAL" envDefault:"500ms"`
@@ -257,9 +258,10 @@ func newPipelineServiceConfig(cfg *pipelineConfig) pipelineservice.Config {
 		StatsRollupDailyLookback:      cfg.StatsRollupDailyLookback,
 		RegistryFetchTimeout:          cfg.RegistryFetchTimeout,
 		RegistryAllowPrivateAddresses: cfg.RegistryAllowPrivateAddresses,
-		HeartbeatTimeout:              cfg.HeartbeatTimeout,
 		ExecutorSilenceTimeout:        cfg.ExecutorSilenceTimeout,
 		JobClaimTimeout:               cfg.Jobs.ClaimTimeout,
+		JobStartTimeout:               cfg.Jobs.StartTimeout,
+		JobHeartbeatTimeout:           cfg.Jobs.HeartbeatTimeout,
 		LogArchiveEnabled:             cfg.LogArchive.Backend != logArchiveBackendNone,
 		LogArchiveBackend:             cfg.LogArchive.Backend,
 		MaxLogLinesPerAttempt:         cfg.MaxLogLinesPerAttempt,

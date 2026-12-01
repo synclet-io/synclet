@@ -20,7 +20,12 @@ type Config struct {
 	// RegistryAllowPrivateAddresses lets connector registries live on private,
 	// loopback or link-local addresses.
 	RegistryAllowPrivateAddresses bool
-	HeartbeatTimeout              time.Duration
+	// JobHeartbeatTimeout is how long a job may go without a heartbeat once its
+	// worker has sent one.
+	JobHeartbeatTimeout time.Duration
+	// JobStartTimeout is how long a claimed job may stay in starting: the time
+	// its worker has to come up, pull the connectors and report them started.
+	JobStartTimeout time.Duration
 	// ExecutorSilenceTimeout is how long an executor stays listed after its
 	// last registration heartbeat.
 	ExecutorSilenceTimeout time.Duration

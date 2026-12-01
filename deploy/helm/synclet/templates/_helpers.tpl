@@ -824,6 +824,7 @@ K8S_EXECUTOR_SYNCLET_IMAGE: {{ include "synclet.image" . | quote }}
 K8S_EXECUTOR_SERVER_ADDR: {{ include "synclet.executorApiURL" . | quote }}
 K8S_EXECUTOR_DEFAULT_MEMORY: {{ .Values.k8s.defaultMemory | quote }}
 K8S_EXECUTOR_DEFAULT_CPU: {{ .Values.k8s.defaultCPU | quote }}
+K8S_EXECUTOR_UNSCHEDULABLE_TIMEOUT: {{ .Values.k8s.unschedulableTimeout | default "5m" | quote }}
 K8S_EXECUTOR_JOB_WORKER_INTERVAL: {{ .Values.pipeline.workerInterval | quote }}
 K8S_EXECUTOR_JOB_RESOURCE_CLEANUP_INTERVAL: {{ .Values.pipeline.resourceCleanupInterval | default .Values.pipeline.orphanCleanupInterval | default "5m" | quote }}
 {{- if .Values.k8s.imagePullSecret }}

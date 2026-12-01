@@ -3,6 +3,7 @@ package pipelinejobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -192,13 +193,14 @@ func (uc *UpdateHeartbeat) Execute(ctx context.Context, params UpdateHeartbeatPa
 	return nil
 }
 
-// FailStaleJobs finds running jobs with stale heartbeats and marks them as
-// failed so they can be retried.
+// FailStaleJobs fails in-flight jobs whose worker has gone silent or never
+// got its connectors started, so they can be retried.
 type FailStaleJobs struct {
 	logger           *logging.Logger
 	storage          pipelineservice.Storage
 	updateJobStatus  *UpdateJobStatus
 	heartbeatTimeout time.Duration
+	startTimeout     time.Duration
 }
 
 // NewFailStaleJobs creates a new FailStaleJobs use case.
@@ -212,61 +214,58 @@ func NewFailStaleJobs(
 		logger:           logger,
 		storage:          storage,
 		updateJobStatus:  updateJobStatus,
-		heartbeatTimeout: config.HeartbeatTimeout,
+		heartbeatTimeout: config.JobHeartbeatTimeout,
+		startTimeout:     config.JobStartTimeout,
 	}
 }
 
-// Execute finds stale running jobs and marks them as failed, returning the count.
-// Uses DB-level HeartbeatAt filter (per D-05) with explicit NULL heartbeat handling
-// for jobs that crash before sending their first heartbeat (per D-04).
+// Execute fails every stale job and returns how many it failed. A job is stale
+// when its last heartbeat is older than the heartbeat timeout, or when it was
+// claimed longer ago than the start timeout and is still starting or has
+// never sent a heartbeat.
 func (uc *FailStaleJobs) Execute(ctx context.Context) (int, error) {
-	cutoff := time.Now().Add(-uc.heartbeatTimeout)
+	now := time.Now()
+	heartbeatCutoff := now.Add(-uc.heartbeatTimeout)
+	startCutoff := now.Add(-uc.startTimeout)
 
-	// DB-level filter for running/starting jobs with stale heartbeats (per D-05)
-	staleJobs, err := uc.storage.Jobs().Find(ctx, &pipelineservice.JobFilter{
-		Status:      filter.In(pipelineservice.JobStatusRunning, pipelineservice.JobStatusStarting),
-		HeartbeatAt: filter.Less(&cutoff),
-	})
-	if err != nil {
-		return 0, fmt.Errorf("listing stale jobs: %w", err)
-	}
+	candidates := make(map[uuid.UUID]*pipelineservice.Job)
 
-	// Also find running/starting jobs with NULL heartbeat that started before cutoff
-	// (D-04: fail ALL stale jobs, including those that crash before first heartbeat)
-	nullHeartbeatJobs, err := uc.storage.Jobs().Find(ctx, &pipelineservice.JobFilter{
-		Status:      filter.In(pipelineservice.JobStatusRunning, pipelineservice.JobStatusStarting),
-		StartedAt:   filter.Less(&cutoff),
-		HeartbeatAt: filter.IsNull[*time.Time](),
-	})
-	if err != nil {
-		return 0, fmt.Errorf("listing null-heartbeat stale jobs: %w", err)
-	}
+	for _, jobFilter := range []*pipelineservice.JobFilter{
+		{
+			Status:      filter.In(pipelineservice.JobStatusRunning, pipelineservice.JobStatusStarting),
+			HeartbeatAt: filter.Less(&heartbeatCutoff),
+		},
+		{
+			Status:    filter.Equals(pipelineservice.JobStatusStarting),
+			StartedAt: filter.Less(&startCutoff),
+		},
+		{
+			Status:      filter.Equals(pipelineservice.JobStatusRunning),
+			StartedAt:   filter.Less(&startCutoff),
+			HeartbeatAt: filter.IsNull[*time.Time](),
+		},
+	} {
+		jobs, err := uc.storage.Jobs().Find(ctx, jobFilter)
+		if err != nil {
+			return 0, fmt.Errorf("listing stale jobs: %w", err)
+		}
 
-	// Merge: add null-heartbeat jobs that aren't already in staleJobs
-	seen := make(map[uuid.UUID]struct{}, len(staleJobs))
-	for _, j := range staleJobs {
-		seen[j.ID] = struct{}{}
-	}
-
-	for _, j := range nullHeartbeatJobs {
-		if _, ok := seen[j.ID]; !ok {
-			staleJobs = append(staleJobs, j)
+		for _, job := range jobs {
+			candidates[job.ID] = job
 		}
 	}
 
 	failed := 0
 
-	for _, job := range staleJobs {
-		var errMsg string
-		if job.HeartbeatAt != nil {
-			errMsg = fmt.Sprintf("worker heartbeat timeout (last heartbeat: %s)", job.HeartbeatAt.Format(time.RFC3339))
-		} else {
-			errMsg = fmt.Sprintf("worker never sent heartbeat (started: %s)", derefTime(job.StartedAt).Format(time.RFC3339))
+	for _, job := range candidates {
+		errMsg := staleJobError(job, now, uc.heartbeatTimeout, uc.startTimeout)
+		if errMsg == "" {
+			continue
 		}
 
 		if err := uc.updateJobStatus.Execute(ctx, UpdateJobStatusParams{
 			ID:      job.ID,
-			SyncErr: fmt.Errorf("%s", errMsg),
+			SyncErr: errors.New(errMsg),
 		}); err != nil {
 			uc.logger.WithError(err).WithField("job_id", job.ID).Error(ctx, "failed to mark stale job as failed")
 
@@ -277,6 +276,31 @@ func (uc *FailStaleJobs) Execute(ctx context.Context) (int, error) {
 	}
 
 	return failed, nil
+}
+
+// staleJobError returns why an in-flight job is stale at now, or "" when it is not.
+func staleJobError(job *pipelineservice.Job, now time.Time, heartbeatTimeout, startTimeout time.Duration) string {
+	if job.Status != pipelineservice.JobStatusStarting && job.Status != pipelineservice.JobStatusRunning {
+		return ""
+	}
+
+	if job.HeartbeatAt != nil && now.Sub(*job.HeartbeatAt) > heartbeatTimeout {
+		return fmt.Sprintf("worker heartbeat timeout (last heartbeat: %s)", job.HeartbeatAt.Format(time.RFC3339))
+	}
+
+	if job.StartedAt == nil || now.Sub(*job.StartedAt) <= startTimeout {
+		return ""
+	}
+
+	if job.Status == pipelineservice.JobStatusStarting {
+		return fmt.Sprintf("sync did not start within %s (claimed: %s)", startTimeout, job.StartedAt.Format(time.RFC3339))
+	}
+
+	if job.HeartbeatAt == nil {
+		return fmt.Sprintf("worker never sent heartbeat (started: %s)", job.StartedAt.Format(time.RFC3339))
+	}
+
+	return ""
 }
 
 // SetK8sJobNameParams holds parameters for setting a K8s job name.

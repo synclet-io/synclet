@@ -12,7 +12,8 @@ import (
 
 // ClaimNextScheduledJob atomically claims the next scheduled job for a worker.
 // Uses SELECT FOR UPDATE SKIP LOCKED for safe concurrent claiming.
-// Sets status to 'starting', assigns worker_id, started_at, and heartbeat_at.
+// Sets status to 'starting', assigns worker_id and started_at, and clears
+// heartbeat_at: a heartbeat on a claimed job always comes from its worker.
 // The first claim of a job draws its sync_id from pipeline.job_sync_id_seq;
 // later claims of the same job keep it.
 // Only jobs of executorGroup are claimed, and the claim clears queue_reason.
@@ -22,7 +23,7 @@ func (s *JobsStorage) ClaimNextScheduledJob(ctx context.Context, workerID, execu
 	now := time.Now()
 
 	result := s.DB.WithContext(ctx).
-		Raw(`UPDATE pipeline.jobs SET status = ?, worker_id = ?, started_at = ?, heartbeat_at = ?,
+		Raw(`UPDATE pipeline.jobs SET status = ?, worker_id = ?, started_at = ?, heartbeat_at = NULL,
 		       sync_id = COALESCE(sync_id, nextval('pipeline.job_sync_id_seq')),
 		       queue_reason = NULL
 		     WHERE id = (
@@ -33,7 +34,7 @@ func (s *JobsStorage) ClaimNextScheduledJob(ctx context.Context, workerID, execu
 		       FOR UPDATE SKIP LOCKED
 		     )
 		     RETURNING *`,
-			jobStatusStarting, workerID, now, now,
+			jobStatusStarting, workerID, now,
 			jobStatusScheduled, executorGroup).
 		Scan(&row)
 	if result.Error != nil {
@@ -105,12 +106,13 @@ func (s *JobsStorage) TouchHeartbeat(ctx context.Context, id uuid.UUID, at time.
 	return result.RowsAffected > 0, nil
 }
 
-// MarkRunning sets a starting job to running. Returns false when the job is
+// MarkRunning sets a starting job to running and stamps heartbeat_at, since
+// the report itself comes from the job's worker. Returns false when the job is
 // missing or no longer starting.
 func (s *JobsStorage) MarkRunning(ctx context.Context, id uuid.UUID) (bool, error) {
 	result := s.DB.WithContext(ctx).
-		Exec(`UPDATE pipeline.jobs SET status = ? WHERE id = ? AND status = ?`,
-			jobStatusRunning, id, jobStatusStarting)
+		Exec(`UPDATE pipeline.jobs SET status = ?, heartbeat_at = ? WHERE id = ? AND status = ?`,
+			jobStatusRunning, time.Now(), id, jobStatusStarting)
 	if result.Error != nil {
 		return false, wrapJobQueryError(fmt.Errorf("marking job running: %w", result.Error))
 	}
