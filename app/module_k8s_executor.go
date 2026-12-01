@@ -19,6 +19,7 @@ import (
 type k8sExecutorJobsConfig struct {
 	WorkerInterval          time.Duration `env:"WORKER_INTERVAL" envDefault:"5s"`
 	ResourceCleanupInterval time.Duration `env:"RESOURCE_CLEANUP_INTERVAL" envDefault:"5m"`
+	PodCheckInterval        time.Duration `env:"POD_CHECK_INTERVAL" envDefault:"15s"`
 }
 
 type k8sExecutorConfig struct {
@@ -41,8 +42,11 @@ type k8sExecutorConfig struct {
 	// LocalVolumeClaim names an existing PersistentVolumeClaim mounted at
 	// /local in the connector containers, where file-writing destinations
 	// leave their files. Empty mounts a per-pod emptyDir.
-	LocalVolumeClaim string                `env:"LOCAL_VOLUME_CLAIM"`
-	Jobs             k8sExecutorJobsConfig `envPrefix:"JOB_"`
+	LocalVolumeClaim string `env:"LOCAL_VOLUME_CLAIM"`
+	// UnschedulableTimeout is how long a sync pod may stay unscheduled before
+	// its job fails: the time the cluster has to add a node for it.
+	UnschedulableTimeout time.Duration         `env:"UNSCHEDULABLE_TIMEOUT" envDefault:"5m"`
+	Jobs                 k8sExecutorJobsConfig `envPrefix:"JOB_"`
 }
 
 // k8sExecutorConfigModule provides *k8sExecutorConfig to a process that runs
@@ -101,6 +105,7 @@ func k8sExecutorModule() fx.Option {
 		pnpjobber.Module(newK8sTaskWorkerJob),
 		pnpjobber.Module(newK8sSyncWorkerJob),
 		pnpjobber.Module(newK8sResourceCleanupJob),
+		pnpjobber.Module(newK8sPodCheckJob),
 	)
 }
 
@@ -131,8 +136,22 @@ func resolveK8sOwnerID(cfg *k8sExecutorConfig) (string, error) {
 	return pipelineexec.ResolveOwnerID(cfg.OwnerID, cfg.OwnerIDPrefix, "K8S_EXECUTOR_OWNER_ID", "K8S_EXECUTOR_OWNER_ID_PREFIX", "Kubernetes namespace", os.Hostname)
 }
 
-func newK8sReconciler(runner *pipelineexeck8s.SyncRunner, checker pipelineexeck8s.ResourceChecker, logger *logging.Logger) *pipelineexeck8s.ResourceCleaner {
-	return pipelineexeck8s.NewReconciler(runner.Client(), runner.Namespace(), runner.OwnerID(), checker, logger)
+func newK8sReconciler(cfg *k8sExecutorConfig, runner *pipelineexeck8s.SyncRunner, checker pipelineexeck8s.ResourceChecker, logger *logging.Logger) *pipelineexeck8s.ResourceCleaner {
+	return pipelineexeck8s.NewReconciler(runner.Client(), runner.Namespace(), runner.OwnerID(), checker, cfg.UnschedulableTimeout, logger)
+}
+
+// newK8sPodCheckJob fails sync jobs whose pod has failed soon after it
+// happens, between the slower full reconciles.
+func newK8sPodCheckJob(cfg *k8sExecutorConfig, reconciler *pipelineexeck8s.ResourceCleaner) jobber.Job {
+	return jobber.NewIntervalJob(jobber.IntervalJobParams{
+		Name:     "k8s_pod_check",
+		Interval: cfg.Jobs.PodCheckInterval,
+		Job: func(ctx context.Context) error {
+			reconciler.ReconcileSyncJobs(ctx)
+
+			return nil
+		},
+	})
 }
 
 func newK8sResourceCleanupJob(cfg *k8sExecutorConfig, reconciler *pipelineexeck8s.ResourceCleaner) jobber.Job {

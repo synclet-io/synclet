@@ -319,6 +319,9 @@ executor:
 | `NOTIFY_SMTP_FROM` | Sender address | `noreply@synclet.io` |
 | `PIPELINE_MAX_CONCURRENT_JOBS` | Concurrent sync jobs | `10` |
 | `PIPELINE_IDLE_TIMEOUT` | Cancel a sync that receives no records for this long | `10m` |
+| `PIPELINE_STARTING_TIMEOUT` | Fail a claimed sync whose connectors have not started within this long | `10m` |
+| `PIPELINE_HEARTBEAT_TIMEOUT` | Fail a sync whose worker has sent no heartbeat for this long, counted from its first one | `30s` |
+| `K8S_EXECUTOR_UNSCHEDULABLE_TIMEOUT` | Fail a sync whose pod has found no node within this long, the time the cluster has to add one | `5m` |
 | `PIPELINE_JOB_SCHEDULER_INTERVAL` | How often due connections are scheduled | `30s` |
 | `PIPELINE_REGISTRY_ALLOW_PRIVATE_ADDRESSES` | Allow connector repository URLs on private, loopback or link-local addresses | `false` |
 | `PIPELINE_LOG_MAX_LINES_PER_ATTEMPT` | Stored log lines per job attempt; `0` disables the cap | `100000` |

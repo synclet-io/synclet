@@ -65,7 +65,7 @@ const (
 )
 
 func newTestReconciler(client *fake.Clientset, checker *mockResourceChecker) *ResourceCleaner {
-	return NewReconciler(client, "default", testOwner, checker, &logging.Logger{Delegate: noopDelegate{}})
+	return NewReconciler(client, "default", testOwner, checker, 5*time.Minute, &logging.Logger{Delegate: noopDelegate{}})
 }
 
 func TestReconcileSyncJob_ImagePullBackOff(t *testing.T) {
@@ -276,14 +276,14 @@ func TestReconciler_OrphanSyncJobCleanup(t *testing.T) {
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	// Create a recent K8s job whose DB job is still active (within grace period).
-	checker.activeJobs["recent-job-id"] = true
+	// Create a recent K8s job whose DB job is still active and whose pod has failed.
+	checker.activeJobs[jobID3] = true
 	_, err = client.BatchV1().Jobs("default").Create(ctx, &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:              "recent-k8s-job",
 			Namespace:         "default",
 			CreationTimestamp: metav1.NewTime(time.Now()),
-			Labels:            map[string]string{pipelineexec.OwnerLabel: testOwner, "synclet.io/sync-job": "recent-job-id"},
+			Labels:            map[string]string{pipelineexec.OwnerLabel: testOwner, "synclet.io/sync-job": jobID3},
 		},
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
@@ -309,10 +309,11 @@ func TestReconciler_OrphanSyncJobCleanup(t *testing.T) {
 	_, err = client.BatchV1().Jobs("default").Get(ctx, "active-k8s-job", metav1.GetOptions{})
 	require.NoError(t, err, "active K8s job should NOT have been deleted")
 
-	// Recent active job should still exist: pod failure checks wait for the grace period.
+	// A failed pod fails its job whatever the job's age.
 	_, err = client.BatchV1().Jobs("default").Get(ctx, "recent-k8s-job", metav1.GetOptions{})
-	require.NoError(t, err, "recent K8s job should NOT have been deleted")
-	assert.Empty(t, checker.completions, "recent job should not be failed within grace period")
+	require.Error(t, err, "K8s job of the failed pod should have been deleted")
+	require.Len(t, checker.completions, 1)
+	assert.Contains(t, checker.completions[0].ErrorMessage, "pod failed")
 }
 
 func TestReconciler_DeletesInactiveSyncJobWithinGrace(t *testing.T) {
@@ -551,7 +552,7 @@ func TestReconciler_ExecutorsInOneNamespaceKeepEachOthersResources(t *testing.T)
 	}
 
 	checker := &mockResourceChecker{activeJobs: map[string]bool{}, activeTasks: map[string]bool{}}
-	NewReconciler(client, "default", "b", checker, &logging.Logger{Delegate: noopDelegate{}}).Reconcile(ctx, false)
+	NewReconciler(client, "default", "b", checker, 5*time.Minute, &logging.Logger{Delegate: noopDelegate{}}).Reconcile(ctx, false)
 
 	for _, owner := range []string{"a", "b"} {
 		for _, resource := range []string{"sync-" + owner, "task-" + owner} {
@@ -567,4 +568,87 @@ func TestReconciler_ExecutorsInOneNamespaceKeepEachOthersResources(t *testing.T)
 			}
 		}
 	}
+}
+
+func createSyncJobWithPod(t *testing.T, client *fake.Clientset, name, jobID string, pod corev1.Pod) {
+	t.Helper()
+
+	ctx := context.Background()
+
+	_, err := client.BatchV1().Jobs("default").Create(ctx, &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              name,
+			Namespace:         "default",
+			CreationTimestamp: metav1.NewTime(time.Now()),
+			Labels:            map[string]string{pipelineexec.OwnerLabel: testOwner, "synclet.io/sync-job": jobID},
+		},
+	}, metav1.CreateOptions{})
+	require.NoError(t, err)
+
+	pod.Name = name + "-pod"
+	pod.Namespace = "default"
+	pod.Labels = map[string]string{"synclet.io/job": name}
+
+	_, err = client.CoreV1().Pods("default").Create(ctx, &pod, metav1.CreateOptions{})
+	require.NoError(t, err)
+}
+
+func unschedulablePod(age time.Duration) corev1.Pod {
+	return corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(time.Now().Add(-age))},
+		Status: corev1.PodStatus{
+			Phase: corev1.PodPending,
+			Conditions: []corev1.PodCondition{{
+				Type:    corev1.PodScheduled,
+				Status:  corev1.ConditionFalse,
+				Reason:  corev1.PodReasonUnschedulable,
+				Message: "0/20 nodes are available: 12 Insufficient cpu",
+			}},
+		},
+	}
+}
+
+func TestReconcileSyncJobs_FailsYoungJobOnImagePullError(t *testing.T) {
+	client := fake.NewSimpleClientset()
+	checker := &mockResourceChecker{activeJobs: map[string]bool{jobID1: true}}
+
+	createSyncJobWithPod(t, client, "k8s-job-young", jobID1, corev1.Pod{
+		Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
+			Name:  "source",
+			State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "ErrImagePull"}},
+		}}},
+	})
+
+	assert.Equal(t, 1, newTestReconciler(client, checker).ReconcileSyncJobs(context.Background()))
+
+	require.Len(t, checker.completions, 1)
+	assert.Equal(t, "container source: ErrImagePull", checker.completions[0].ErrorMessage)
+}
+
+func TestReconcileSyncJobs_FailsJobLeftUnscheduled(t *testing.T) {
+	client := fake.NewSimpleClientset()
+	checker := &mockResourceChecker{activeJobs: map[string]bool{jobID1: true}}
+
+	createSyncJobWithPod(t, client, "k8s-job-stuck", jobID1, unschedulablePod(6*time.Minute))
+
+	assert.Equal(t, 1, newTestReconciler(client, checker).ReconcileSyncJobs(context.Background()))
+
+	require.Len(t, checker.completions, 1)
+	assert.Equal(t,
+		"pod not scheduled within 5m0s: 0/20 nodes are available: 12 Insufficient cpu",
+		checker.completions[0].ErrorMessage)
+}
+
+func TestReconcileSyncJobs_WaitsForNodeWithinUnschedulableTimeout(t *testing.T) {
+	ctx := context.Background()
+	client := fake.NewSimpleClientset()
+	checker := &mockResourceChecker{activeJobs: map[string]bool{jobID1: true}}
+
+	createSyncJobWithPod(t, client, "k8s-job-waiting", jobID1, unschedulablePod(time.Minute))
+
+	assert.Zero(t, newTestReconciler(client, checker).ReconcileSyncJobs(ctx))
+	assert.Empty(t, checker.completions)
+
+	_, err := client.BatchV1().Jobs("default").Get(ctx, "k8s-job-waiting", metav1.GetOptions{})
+	require.NoError(t, err)
 }

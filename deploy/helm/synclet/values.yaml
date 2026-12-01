@@ -410,6 +410,9 @@ k8s:
   defaultMemory: 2Gi
   defaultCPU: "1"
   imagePullSecret: ""
+  ## How long a sync pod may stay unscheduled before its job fails with the scheduler's reason.
+  ## It is the time the cluster has to add a node for the pod.
+  unschedulableTimeout: "5m"
   ## Name of an existing PersistentVolumeClaim mounted read-write at /local in every connector
   ## container, where file-writing destinations (duckdb, csv, local-json, sqlite) leave their files:
   ## a destination path of /local/x.duckdb lands at x.duckdb on the volume. Shared by all jobs and
