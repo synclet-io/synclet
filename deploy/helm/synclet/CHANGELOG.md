@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/synclet-io/synclet/compare/synclet-helm-v1.1.0...synclet-helm-v1.2.0) (2026-12-01)
+
+
+### Features
+
+* **pipeline:** start timeout and pod failures reported when they happen ([#64](https://github.com/synclet-io/synclet/issues/64)) ([11fa1fd](https://github.com/synclet-io/synclet/commit/11fa1fd61ef29e8cf3a4e6fc1c79c41ef0793760))
+
 ## [1.1.0](https://github.com/synclet-io/synclet/compare/synclet-helm-v1.0.0...synclet-helm-v1.1.0) (2026-11-08)
 
 
