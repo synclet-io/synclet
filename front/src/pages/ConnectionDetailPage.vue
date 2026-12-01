@@ -10,7 +10,7 @@ import ConnectionStatsCards from '@features/connection-stats/ConnectionStatsCard
 import RecordsChart from '@features/connection-stats/RecordsChart.vue'
 import SyncDurationChart from '@features/connection-stats/SyncDurationChart.vue'
 import TimeRangeSelector from '@features/dashboard/TimeRangeSelector.vue'
-import { formatDuration, statusVariant } from '@shared/lib/format'
+import { formatBytes, formatDuration, statusVariant } from '@shared/lib/format'
 import { SBadge, SCard, SEmptyState, SPagination, SSkeleton, STable } from '@shared/ui'
 import { ArrowRight, ExternalLink } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
@@ -33,6 +33,8 @@ const jobColumns: Column[] = [
   { key: 'type', label: 'Type' },
   { key: 'started', label: 'Started' },
   { key: 'duration', label: 'Duration' },
+  { key: 'records', label: 'Records', align: 'right' },
+  { key: 'bytes', label: 'Data', align: 'right' },
   { key: 'attempt', label: 'Attempt' },
   { key: 'actions', label: '', align: 'right' },
 ]
@@ -132,8 +134,14 @@ const jobColumns: Column[] = [
         </template>
         <template #cell-duration="{ row }">
           <span class="text-sm text-text-secondary">
-            {{ formatDuration(row.attempts?.[row.attempts.length - 1]?.syncStats?.durationMs) }}
+            {{ formatDuration(row.attempts?.at(-1)?.syncStats?.durationMs) }}
           </span>
+        </template>
+        <template #cell-records="{ row }">
+          <span class="text-sm text-text-secondary">{{ row.attempts?.at(-1)?.syncStats?.recordsRead?.toLocaleString() ?? '-' }}</span>
+        </template>
+        <template #cell-bytes="{ row }">
+          <span class="text-sm text-text-secondary">{{ formatBytes(row.attempts?.at(-1)?.syncStats?.bytesSynced) }}</span>
         </template>
         <template #cell-attempt="{ row }">
           <span class="text-sm text-text-secondary">{{ row.attempt }}/{{ row.maxAttempts }}</span>
