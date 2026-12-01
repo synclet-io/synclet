@@ -54,13 +54,15 @@ func CategorizeFailure(errorStr string) pipelineservice.FailureCategory {
 	lower := strings.ToLower(errorStr)
 
 	switch {
-	case strings.Contains(lower, "timeout") || strings.Contains(lower, "deadline exceeded") || strings.Contains(lower, "context deadline"):
+	case strings.Contains(lower, "timeout") || strings.Contains(lower, "deadline exceeded") || strings.Contains(lower, "context deadline") ||
+		strings.Contains(lower, "did not start within") || strings.Contains(lower, "never sent heartbeat"):
 		return pipelineservice.FailureCategoryTimeout
 	case strings.Contains(lower, "oom") || strings.Contains(lower, "out of memory") || strings.Contains(lower, "memory limit"):
 		return pipelineservice.FailureCategoryOOM
 	case strings.Contains(lower, "connector") || strings.Contains(lower, "source error") || strings.Contains(lower, "destination error") || strings.Contains(lower, "spec error"):
 		return pipelineservice.FailureCategoryConnector
-	case strings.Contains(lower, "infrastructure") || strings.Contains(lower, "docker") || strings.Contains(lower, "k8s") || strings.Contains(lower, "kubernetes") || strings.Contains(lower, "container"):
+	case strings.Contains(lower, "infrastructure") || strings.Contains(lower, "docker") || strings.Contains(lower, "k8s") || strings.Contains(lower, "kubernetes") || strings.Contains(lower, "container") ||
+		strings.HasPrefix(lower, "pod not scheduled") || strings.HasPrefix(lower, "pod failed"):
 		return pipelineservice.FailureCategoryInfrastructure
 	default:
 		return pipelineservice.FailureCategoryUnknown
