@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/synclet-io/synclet/compare/synclet-v1.3.0...synclet-v1.4.0) (2026-12-01)
+
+
+### Features
+
+* **front:** highlight and focus a node's flows in topology ([#70](https://github.com/synclet-io/synclet/issues/70)) ([95258bc](https://github.com/synclet-io/synclet/commit/95258bc8a16968d51bf60df2c47d109863153826))
+* **front:** records and data volume in a connection's sync history ([#69](https://github.com/synclet-io/synclet/issues/69)) ([27dfafa](https://github.com/synclet-io/synclet/commit/27dfafaa7d89db7234de596da26a50fa9f6d5451))
+
+
+### Bug Fixes
+
+* **stats:** categorise start timeouts and unscheduled or failed pods ([#67](https://github.com/synclet-io/synclet/issues/67)) ([cc616b7](https://github.com/synclet-io/synclet/commit/cc616b73696a5fc17645c65f4a81ae9a71b28cc2))
+
 ## [1.3.0](https://github.com/synclet-io/synclet/compare/synclet-v1.2.0...synclet-v1.3.0) (2026-12-01)
 
 
