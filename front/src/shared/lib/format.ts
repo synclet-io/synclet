@@ -28,6 +28,25 @@ export function formatDuration(ms: number | undefined): string {
   return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`
 }
 
+const byteUnits = ['KB', 'MB', 'GB', 'TB', 'PB']
+
+/** Format a byte count in binary units. "-" for undefined, "512 B", "1.5 KB", "20 MB". */
+export function formatBytes(bytes: number | undefined): string {
+  if (bytes == null)
+    return '-'
+  if (bytes < 1024)
+    return `${bytes} B`
+
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < byteUnits.length - 1) {
+    value /= 1024
+    unit++
+  }
+
+  return `${value >= 100 || value % 1 === 0 ? value.toFixed(0) : value.toFixed(1)} ${byteUnits[unit]}`
+}
+
 /** Format a percentage with 1 decimal place. "98.5%" */
 export function formatPercent(n: number): string {
   return `${n.toFixed(1)}%`
