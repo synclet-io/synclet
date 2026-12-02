@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { SAlert, SSelect } from '@shared/ui'
 import { computed } from 'vue'
+import { newInstanceGroups } from './executorGroups'
 import { useExecutorGroups } from './useExecutorGroups'
 
 const props = defineProps<{
   modelValue: string
   disabled?: boolean
   exclude?: string
+  forNew?: boolean
 }>()
 
 defineEmits<{
@@ -15,7 +17,7 @@ defineEmits<{
 
 const { groups, onlyDefault } = useExecutorGroups()
 
-const options = computed(() => groups.value
+const options = computed(() => (props.forNew ? newInstanceGroups(groups.value) : groups.value)
   .filter(g => g.name !== props.exclude)
   .map(g => ({ value: g.name, label: g.liveExecutors > 0 ? g.name : `${g.name} (no live executors)` })))
 

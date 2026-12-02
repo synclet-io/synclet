@@ -4,11 +4,11 @@ import type { InstanceKind } from './instanceKind'
 import { useConnectorSpec, useManagedConnectors } from '@entities/connector'
 import { useConnectorTaskResult } from '@entities/connector-task'
 import { ConnectorStarToggle } from '@features/connector-star'
-import { DEFAULT_EXECUTOR_GROUP, ExecutorGroupField } from '@features/executor-group'
+import { DEFAULT_EXECUTOR_GROUP, ExecutorGroupField, newInstanceGroups, useExecutorGroups } from '@features/executor-group'
 import { getErrorMessage } from '@shared/lib/errorUtils'
 import { PageHeader, SAlert, SButton, SCard, SConfirmDialog, SEmptyState, SInput, SSkeleton } from '@shared/ui'
 import { ExternalLink, PackageOpen, Star } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import InstanceConfigField from './InstanceConfigField.vue'
 import { INSTANCE_KINDS, useCreateInstance, useTestInstanceConnection } from './instanceKind'
@@ -25,6 +25,11 @@ const step = ref(1)
 const selectedConnector = ref<ManagedConnector | null>(null)
 const name = ref('')
 const executorGroup = ref(DEFAULT_EXECUTOR_GROUP)
+const { groups: executorGroups } = useExecutorGroups()
+watch(() => newInstanceGroups(executorGroups.value), (offered) => {
+  if (!offered.some(g => g.name === executorGroup.value))
+    executorGroup.value = offered[0].name
+}, { immediate: true })
 const config = useConfigEditor()
 const configField = ref<InstanceType<typeof InstanceConfigField> | null>(null)
 const error = ref('')
@@ -278,7 +283,7 @@ const connectorSections = computed(() => {
             required
           />
 
-          <ExecutorGroupField v-model="executorGroup" />
+          <ExecutorGroupField v-model="executorGroup" for-new />
 
           <InstanceConfigField
             ref="configField"

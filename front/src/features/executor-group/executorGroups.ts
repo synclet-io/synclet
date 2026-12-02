@@ -42,3 +42,10 @@ export function executorGroupOptions(executors: Grouped[], sources: Grouped[], d
 export function isOnlyDefault(groups: ExecutorGroupOption[]): boolean {
   return groups.length === 1 && groups[0].name === DEFAULT_EXECUTOR_GROUP
 }
+
+/** Groups offered to a new source or destination: `default` is left out when it has no live executor and another group has one. */
+export function newInstanceGroups(groups: ExecutorGroupOption[]): ExecutorGroupOption[] {
+  const idleDefault = groups.some(g => g.name === DEFAULT_EXECUTOR_GROUP && g.liveExecutors === 0)
+  const others = groups.filter(g => g.name !== DEFAULT_EXECUTOR_GROUP)
+  return idleDefault && others.some(g => g.liveExecutors > 0) ? others : groups
+}
