@@ -50,6 +50,18 @@ describe('executorGroupField', () => {
     expect(wrapper.findAll('option').map(o => o.text())).toEqual(['eu'])
   })
 
+  it('leaves an idle default out of the groups of a new instance', () => {
+    data.executors = [{ executorGroup: 'eu' }, { executorGroup: 'us' }]
+    const wrapper = mount(ExecutorGroupField, { props: { modelValue: 'eu', forNew: true } })
+    expect(wrapper.findAll('option').map(o => o.text())).toEqual(['eu', 'us'])
+  })
+
+  it('keeps an idle default among the groups of an existing instance', () => {
+    data.executors = [{ executorGroup: 'eu' }]
+    const wrapper = mount(ExecutorGroupField, { props: { modelValue: 'default' } })
+    expect(wrapper.findAll('option').map(o => o.text())).toEqual(['default (no live executors)', 'eu'])
+  })
+
   it('emits the selected group', async () => {
     data.executors = [{ executorGroup: 'default' }, { executorGroup: 'eu' }]
     const wrapper = mount(ExecutorGroupField, { props: { modelValue: 'default' } })

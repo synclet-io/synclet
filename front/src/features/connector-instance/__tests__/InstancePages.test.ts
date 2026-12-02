@@ -9,6 +9,7 @@ import InstanceListPage from '../InstanceListPage.vue'
 import InstanceSetupPage from '../InstanceSetupPage.vue'
 import { calls } from './fakeEntities'
 
+const executors = vi.hoisted(() => ({ items: [] as Array<{ executorGroup: string }> }))
 const connections = vi.hoisted(() => ({ items: [] as Array<{ id: string }>, loading: false, error: null as Error | null }))
 
 const push = vi.fn()
@@ -46,7 +47,7 @@ vi.mock('@entities/connection', () => ({
   }),
 }))
 vi.mock('@entities/system', () => ({
-  useExecutors: () => ({ data: ref([{ executorGroup: 'default' }, { executorGroup: 'eu' }]), isLoading: ref(false) }),
+  useExecutors: () => ({ data: ref(executors.items), isLoading: ref(false) }),
 }))
 
 const global = {
@@ -64,6 +65,7 @@ const KINDS: Array<{ kind: InstanceKind, plural: string, detail: string, connect
 
 beforeEach(() => {
   calls.length = 0
+  executors.items = [{ executorGroup: 'default' }, { executorGroup: 'eu' }]
   connections.items = []
   connections.loading = false
   connections.error = null
@@ -132,6 +134,18 @@ describe.each(KINDS)('$kind pages', ({ kind, plural, detail, connector, other })
     await flushPromises()
 
     expect(calls).toEqual([{ kind, op: 'test', arg: { managedConnectorId: kind === 'source' ? 'mc-1' : 'mc-2', config: {}, executorGroup: 'eu' } }])
+  })
+
+  it('creates the instance in a live group when default has no executor', async () => {
+    executors.items = [{ executorGroup: 'eu' }, { executorGroup: 'us' }]
+    const wrapper = mount(InstanceSetupPage, { props: { kind }, global })
+    await wrapper.findAll('button').find(b => b.text().includes(connector))!.trigger('click')
+    expect(wrapper.find('select').findAll('option').map(o => o.text())).toEqual(['eu', 'us'])
+    await wrapper.find('input').setValue('Warehouse')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(calls).toEqual([{ kind, op: 'create', arg: { name: 'Warehouse', managedConnectorId: kind === 'source' ? 'mc-1' : 'mc-2', config: {}, executorGroup: 'eu' } }])
   })
 
   it('saves a changed executor group when no connection uses the instance', async () => {

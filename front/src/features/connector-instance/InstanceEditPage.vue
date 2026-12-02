@@ -2,7 +2,7 @@
 import type { InstanceKind } from './instanceKind'
 import { useConnections } from '@entities/connection'
 import { useConnectorSpec } from '@entities/connector'
-import { DEFAULT_EXECUTOR_GROUP, ExecutorGroupField, groupOf, useExecutorGroups } from '@features/executor-group'
+import { DEFAULT_EXECUTOR_GROUP, ExecutorGroupField, groupOf, newInstanceGroups, useExecutorGroups } from '@features/executor-group'
 import { getErrorMessage } from '@shared/lib/errorUtils'
 import { PageHeader, SAlert, SButton, SCard, SInput, SModal, SSkeleton, useToast } from '@shared/ui'
 import { computed, ref, watch } from 'vue'
@@ -110,7 +110,7 @@ function openDuplicate() {
   if (!instance.value)
     return
   const current = groupOf(instance.value)
-  duplicateGroup.value = groups.value.find(g => g.name !== current)?.name ?? ''
+  duplicateGroup.value = newInstanceGroups(groups.value).find(g => g.name !== current)?.name ?? ''
   duplicateName.value = `${instance.value.name} (copy)`
   duplicateError.value = ''
   duplicateOpen.value = true
@@ -202,7 +202,7 @@ function handleDiscard() {
         <SAlert v-if="duplicateError" variant="danger">
           {{ duplicateError }}
         </SAlert>
-        <ExecutorGroupField v-model="duplicateGroup" :exclude="group" />
+        <ExecutorGroupField v-model="duplicateGroup" :exclude="group" for-new />
         <SInput v-model="duplicateName" :label="`${meta.title} Name`" required />
       </div>
       <template #footer>

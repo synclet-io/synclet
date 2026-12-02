@@ -38,6 +38,9 @@ vi.mock('@entities/connector', () => {
     useConnectorStarPending: () => ref(false),
   }
 })
+vi.mock('@entities/system', () => ({
+  useExecutors: () => ({ data: ref([]), isLoading: ref(false) }),
+}))
 vi.mock('@entities/connector-task', () => ({
   useConnectorTaskResult: () => ({ data: ref(null), polling: ref(false), error: ref(null), timedOut: ref(false) }),
 }))

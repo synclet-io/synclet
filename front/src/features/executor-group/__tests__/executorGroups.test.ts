@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { executorGroupOptions, isOnlyDefault } from '../executorGroups'
+import { executorGroupOptions, isOnlyDefault, newInstanceGroups } from '../executorGroups'
 
 const live = (...groups: string[]) => groups.map(executorGroup => ({ executorGroup }))
 const used = live
@@ -37,5 +37,22 @@ describe('executorGroupOptions', () => {
   it('puts default first and sorts the rest by name', () => {
     const groups = executorGroupOptions(live('zeta', 'Alpha'), used('beta'), [])
     expect(groups.map(g => g.name)).toEqual(['default', 'Alpha', 'beta', 'zeta'])
+  })
+})
+
+describe('newInstanceGroups', () => {
+  const names = (...args: Parameters<typeof executorGroupOptions>) => newInstanceGroups(executorGroupOptions(...args)).map(g => g.name)
+
+  it('leaves out a default without executors when another group has one', () => {
+    expect(names(live('eu'), used('default'), [])).toEqual(['eu'])
+  })
+
+  it('keeps a default that has an executor', () => {
+    expect(names(live('default', 'eu'), [], [])).toEqual(['default', 'eu'])
+  })
+
+  it('keeps default when no other group has an executor', () => {
+    expect(names([], used('us'), [])).toEqual(['default', 'us'])
+    expect(names([], [], [])).toEqual(['default'])
   })
 })
