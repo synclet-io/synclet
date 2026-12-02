@@ -124,6 +124,16 @@ describe.each(KINDS)('$kind pages', ({ kind, plural, detail, connector, other })
     expect(calls).toEqual([{ kind, op: 'create', arg: { name: 'Warehouse', managedConnectorId: kind === 'source' ? 'mc-1' : 'mc-2', config: {}, executorGroup: 'eu' } }])
   })
 
+  it('tests the connection in the selected executor group', async () => {
+    const wrapper = mount(InstanceSetupPage, { props: { kind }, global })
+    await wrapper.findAll('button').find(b => b.text().includes(connector))!.trigger('click')
+    await wrapper.find('select').setValue('eu')
+    await wrapper.findAll('button').find(b => b.text().includes('Test Connection'))!.trigger('click')
+    await flushPromises()
+
+    expect(calls).toEqual([{ kind, op: 'test', arg: { managedConnectorId: kind === 'source' ? 'mc-1' : 'mc-2', config: {}, executorGroup: 'eu' } }])
+  })
+
   it('saves a changed executor group when no connection uses the instance', async () => {
     const wrapper = mount(InstanceEditPage, { props: { kind }, global })
     await flushPromises()

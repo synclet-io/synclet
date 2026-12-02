@@ -106,7 +106,7 @@ func (h *SourceHandler) CreateSource(ctx context.Context, req *connect.Request[p
 
 	// Blocking connection check before persist.
 	if err := runConnectionCheck(ctx, h.createCheckTask, h.waitForTaskResult,
-		h.connectionCheckTimeout, workspaceID, managedConnectorID, config); err != nil {
+		h.connectionCheckTimeout, workspaceID, managedConnectorID, config, req.Msg.GetExecutorGroup()); err != nil {
 		return nil, err
 	}
 
@@ -198,9 +198,14 @@ func (h *SourceHandler) UpdateSource(ctx context.Context, req *connect.Request[p
 		raw := json.RawMessage(mergedConfig)
 		params.Config = &raw
 
+		checkGroup := existingSource.ExecutorGroup
+		if req.Msg.ExecutorGroup != nil {
+			checkGroup = req.Msg.GetExecutorGroup()
+		}
+
 		// Blocking connection check before persist.
 		if err := runConnectionCheck(ctx, h.createCheckTask, h.waitForTaskResult,
-			h.connectionCheckTimeout, workspaceID, existingSource.ManagedConnectorID, raw); err != nil {
+			h.connectionCheckTimeout, workspaceID, existingSource.ManagedConnectorID, raw, checkGroup); err != nil {
 			return nil, err
 		}
 	}

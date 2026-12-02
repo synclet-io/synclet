@@ -62,7 +62,7 @@ export async function deleteDestination(id: string): Promise<void> {
   await destinationClient.deleteDestination({ id })
 }
 
-export async function testConnection(params: { id: string } | { managedConnectorId: string, config: Record<string, unknown> }): Promise<{ taskId: string }> {
+export async function testConnection(params: { id: string } | { managedConnectorId: string, config: Record<string, unknown>, executorGroup?: string }): Promise<{ taskId: string }> {
   const res = await destinationClient.testDestinationConnection(params as Parameters<typeof destinationClient.testDestinationConnection>[0])
   return { taskId: res.taskId }
 }

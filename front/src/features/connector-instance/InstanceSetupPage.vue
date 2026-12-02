@@ -152,6 +152,7 @@ async function handleTestConnection() {
     const { taskId } = await testMutation.mutateAsync({
       managedConnectorId: selectedConnector.value.id,
       config: config.resolve(),
+      executorGroup: executorGroup.value,
     })
     testTaskId.value = taskId
   }

@@ -14,7 +14,7 @@ import (
 	"github.com/synclet-io/synclet/modules/pipeline/pipelineservice/pipelinetasks"
 )
 
-// runConnectionCheck creates a check task with raw config and blocks until completion.
+// runConnectionCheck creates a check task with raw config in executorGroup and blocks until completion.
 // Returns nil on success, or a ConnectRPC error on failure/timeout.
 func runConnectionCheck(
 	ctx context.Context,
@@ -24,6 +24,7 @@ func runConnectionCheck(
 	workspaceID uuid.UUID,
 	managedConnectorID uuid.UUID,
 	config json.RawMessage,
+	executorGroup string,
 ) error {
 	checkCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -34,6 +35,7 @@ func runConnectionCheck(
 		WorkspaceID:        workspaceID,
 		ManagedConnectorID: &mcID,
 		Config:             config,
+		ExecutorGroup:      executorGroup,
 	})
 	if err != nil {
 		return connect.NewError(connect.CodeInternal,
