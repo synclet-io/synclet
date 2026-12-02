@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/saturn4er/boilerplate-go/lib/filter"
 
 	"github.com/synclet-io/synclet/modules/pipeline/pipelineservice"
 	"github.com/synclet-io/synclet/modules/pipeline/pipelineservice/pipelineconnections"
@@ -21,23 +22,27 @@ type UpdateStreamStateParams struct {
 	StateData       string
 }
 
-// UpdateStreamState verifies workspace ownership and updates a stream's state.
+// UpdateStreamState verifies workspace ownership and updates a stream's state
+// while no sync of the connection is active.
 type UpdateStreamState struct {
+	storage       pipelineservice.Storage
 	getConnection *pipelineconnections.GetConnection
 	saveSyncState *SaveSyncState
 	audit         pipelineservice.AuditRecorder
 }
 
 // NewUpdateStreamState creates a new UpdateStreamState use case.
-func NewUpdateStreamState(getConnection *pipelineconnections.GetConnection, saveSyncState *SaveSyncState, audit pipelineservice.AuditRecorder) *UpdateStreamState {
+func NewUpdateStreamState(storage pipelineservice.Storage, getConnection *pipelineconnections.GetConnection, saveSyncState *SaveSyncState, audit pipelineservice.AuditRecorder) *UpdateStreamState {
 	return &UpdateStreamState{
+		storage:       storage,
 		getConnection: getConnection,
 		saveSyncState: saveSyncState,
 		audit:         audit,
 	}
 }
 
-// Execute verifies the connection, validates the JSON state data, and saves it.
+// Execute verifies the connection, validates the JSON state data, refuses while
+// a sync of the connection is scheduled, starting or running, and saves it.
 func (uc *UpdateStreamState) Execute(ctx context.Context, params UpdateStreamStateParams) error {
 	conn, err := uc.getConnection.Execute(ctx, pipelineconnections.GetConnectionParams{
 		ID:          params.ConnectionID,
@@ -49,6 +54,20 @@ func (uc *UpdateStreamState) Execute(ctx context.Context, params UpdateStreamSta
 
 	if !json.Valid([]byte(params.StateData)) {
 		return pipelineservice.ErrStateDataInvalidJSON
+	}
+
+	activeJobs, err := uc.storage.Jobs().Find(ctx, &pipelineservice.JobFilter{
+		ConnectionID: filter.Equals(params.ConnectionID),
+		Status: filter.In(
+			pipelineservice.JobStatusScheduled, pipelineservice.JobStatusStarting, pipelineservice.JobStatusRunning,
+		),
+	})
+	if err != nil {
+		return fmt.Errorf("finding active jobs of the connection: %w", err)
+	}
+
+	if len(activeJobs) > 0 {
+		return pipelineservice.ErrConnectionSyncActive
 	}
 
 	msg := &protocol.AirbyteStateMessage{

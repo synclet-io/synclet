@@ -192,8 +192,8 @@ func toolDefs(services Services) []toolDef {
 			pc.WorkflowServiceUpdateWorkflowProcedure, services.Workflows.UpdateWorkflow)),
 		destructive(rpcTool("update_stream_state", "Replace the saved sync state of one stream of a connection with state_data, a JSON value passed as a string, "+
 			"for example to move an incremental cursor back so the next sync rereads from that point. "+
-			"Read list_stream_states first and keep the shape the source wrote. The next sync starts from the new state; "+
-			"a sync running at the same time can overwrite it with its own checkpoint, so change it while no sync of the connection runs.", kindWrite,
+			"Read list_stream_states first and keep the shape the source wrote. The next sync starts from the new state. "+
+			"It is refused while a sync of the connection is scheduled or running: cancel it or wait for it to end.", kindWrite,
 			pc.ConnectionServiceUpdateStreamStateProcedure, services.Connections.UpdateStreamState)),
 		destructive(rpcTool("delete_source", "Delete a source.", kindWrite,
 			pc.SourceServiceDeleteSourceProcedure, services.Sources.DeleteSource)),
