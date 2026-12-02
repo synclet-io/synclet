@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.1](https://github.com/synclet-io/synclet/compare/synclet-v1.4.0...synclet-v1.4.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **front:** hide the default executor group without executors for new instances ([#74](https://github.com/synclet-io/synclet/issues/74)) ([637e810](https://github.com/synclet-io/synclet/commit/637e81030a9277825d0cd8988df36968cf3fddf0))
+* **pipeline:** run connection checks of new and edited instances in their executor group ([#72](https://github.com/synclet-io/synclet/issues/72)) ([1d18365](https://github.com/synclet-io/synclet/commit/1d183651ed975655bea0db4b61be4a1a9b80d60d))
+
 ## [1.4.0](https://github.com/synclet-io/synclet/compare/synclet-v1.3.0...synclet-v1.4.0) (2026-12-01)
 
 
