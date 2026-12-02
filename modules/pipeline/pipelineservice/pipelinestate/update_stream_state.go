@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/saturn4er/boilerplate-go/lib/filter"
 
 	"github.com/synclet-io/synclet/modules/pipeline/pipelineservice"
 	"github.com/synclet-io/synclet/modules/pipeline/pipelineservice/pipelineconnections"
@@ -56,18 +55,8 @@ func (uc *UpdateStreamState) Execute(ctx context.Context, params UpdateStreamSta
 		return pipelineservice.ErrStateDataInvalidJSON
 	}
 
-	activeJobs, err := uc.storage.Jobs().Find(ctx, &pipelineservice.JobFilter{
-		ConnectionID: filter.Equals(params.ConnectionID),
-		Status: filter.In(
-			pipelineservice.JobStatusScheduled, pipelineservice.JobStatusStarting, pipelineservice.JobStatusRunning,
-		),
-	})
-	if err != nil {
-		return fmt.Errorf("finding active jobs of the connection: %w", err)
-	}
-
-	if len(activeJobs) > 0 {
-		return pipelineservice.ErrConnectionSyncActive
+	if err := ensureNoActiveSync(ctx, uc.storage, params.ConnectionID); err != nil {
+		return err
 	}
 
 	msg := &protocol.AirbyteStateMessage{
