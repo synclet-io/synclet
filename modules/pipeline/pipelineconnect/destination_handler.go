@@ -85,7 +85,7 @@ func (h *DestinationHandler) CreateDestination(ctx context.Context, req *connect
 
 	// Blocking connection check before persist.
 	if err := runConnectionCheck(ctx, h.createCheckTask, h.waitForTaskResult,
-		h.connectionCheckTimeout, workspaceID, managedConnectorID, config); err != nil {
+		h.connectionCheckTimeout, workspaceID, managedConnectorID, config, req.Msg.GetExecutorGroup()); err != nil {
 		return nil, err
 	}
 
@@ -164,9 +164,14 @@ func (h *DestinationHandler) UpdateDestination(ctx context.Context, req *connect
 		raw := json.RawMessage(mergedConfig)
 		params.Config = &raw
 
+		checkGroup := existingDest.ExecutorGroup
+		if req.Msg.ExecutorGroup != nil {
+			checkGroup = req.Msg.GetExecutorGroup()
+		}
+
 		// Blocking connection check before persist.
 		if err := runConnectionCheck(ctx, h.createCheckTask, h.waitForTaskResult,
-			h.connectionCheckTimeout, workspaceID, existingDest.ManagedConnectorID, raw); err != nil {
+			h.connectionCheckTimeout, workspaceID, existingDest.ManagedConnectorID, raw, checkGroup); err != nil {
 			return nil, err
 		}
 	}
