@@ -244,6 +244,14 @@ func (f *fakeServices) GetSchemaChanges(ctx context.Context, r *connect.Request[
 	return respond[pipelinev1.GetSchemaChangesResponse](ctx, f, "GetSchemaChanges", r.Msg)
 }
 
+func (f *fakeServices) ListStreamStates(ctx context.Context, r *connect.Request[pipelinev1.ListStreamStatesRequest]) (*connect.Response[pipelinev1.ListStreamStatesResponse], error) {
+	return respond[pipelinev1.ListStreamStatesResponse](ctx, f, "ListStreamStates", r.Msg)
+}
+
+func (f *fakeServices) UpdateStreamState(ctx context.Context, r *connect.Request[pipelinev1.UpdateStreamStateRequest]) (*connect.Response[pipelinev1.UpdateStreamStateResponse], error) {
+	return respond[pipelinev1.UpdateStreamStateResponse](ctx, f, "UpdateStreamState", r.Msg)
+}
+
 var (
 	configuredCatalog = &pipelinev1.GetConfiguredCatalogResponse{Catalog: mustStruct(map[string]any{
 		"streams": []any{
@@ -563,7 +571,7 @@ var (
 	readTools = []string{
 		"list_connections", "get_connection", "list_sources", "get_source", "list_destinations",
 		"get_destination", "list_jobs", "get_job", "list_workflows", "get_workflow", "list_workflow_runs",
-		"get_workflow_run", "get_connection_stats", "get_schema_changes", "get_configured_catalog", "get_discovered_catalog", "get_source_catalog", "list_connectors",
+		"get_workflow_run", "get_connection_stats", "get_schema_changes", "list_stream_states", "get_configured_catalog", "get_discovered_catalog", "get_source_catalog", "list_connectors",
 		"get_connector_spec", "get_system_info", "get_reference", "validate_mappers",
 	}
 	actionTools = []string{
@@ -572,7 +580,7 @@ var (
 	writeTools = []string{
 		"create_source", "update_source", "create_destination", "update_destination", "create_connection",
 		"update_connection", "configure_streams", "configure_stream", "create_workflow", "update_workflow", "delete_source",
-		"delete_destination", "delete_connection", "delete_workflow",
+		"delete_destination", "delete_connection", "delete_workflow", "update_stream_state",
 	}
 )
 
@@ -669,6 +677,8 @@ var toolMethods = map[string]string{
 	"get_workflow_run":       "GetWorkflowRun",
 	"get_connection_stats":   "GetConnectionStats",
 	"get_schema_changes":     "GetSchemaChanges",
+	"list_stream_states":     "ListStreamStates",
+	"update_stream_state":    "UpdateStreamState",
 	"get_configured_catalog": "GetConfiguredCatalog",
 	"get_discovered_catalog": "GetDiscoveredCatalog",
 	"get_source_catalog":     "GetSourceCatalog",
@@ -701,6 +711,10 @@ var toolMethods = map[string]string{
 var toolArgs = map[string]map[string]any{
 	"configure_stream": {"stream_name": "events"},
 	"get_reference":    {"topic": "mappers"},
+	"update_stream_state": {
+		"connection_id": "c-1", "stream_name": "events", "stream_namespace": "public",
+		"state_data": `{"cursor":"2026-12-01T00:00:00Z"}`,
+	},
 }
 
 func assertToolsCallHandlers(t *testing.T, names []string) {
@@ -830,7 +844,7 @@ func TestMCP_WriteTools(t *testing.T) {
 			require.NotNil(t, annotations, name)
 			assert.False(t, annotations.ReadOnlyHint, name)
 
-			if strings.HasPrefix(name, "delete_") || strings.HasPrefix(name, "configure_") {
+			if strings.HasPrefix(name, "delete_") || strings.HasPrefix(name, "configure_") || name == "update_stream_state" {
 				require.NotNil(t, annotations.DestructiveHint, name)
 				assert.True(t, *annotations.DestructiveHint, name)
 			}
@@ -1136,7 +1150,7 @@ func TestMCP_ToolSet(t *testing.T) {
 
 	want := slices.Concat(readTools, actionTools, writeTools)
 	assert.ElementsMatch(t, want, names)
-	assert.Len(t, names, 42)
+	assert.Len(t, names, 44)
 
 	for _, def := range toolDefs((&fakeServices{}).services()) {
 		for _, procedure := range def.procedures {

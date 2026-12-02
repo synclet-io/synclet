@@ -126,6 +126,9 @@ func toolDefs(services Services) []toolDef {
 			statsv1connect.StatsServiceGetConnectionStatsProcedure, services.Stats.GetConnectionStats),
 		rpcTool("get_schema_changes", "Get the pending source schema changes of a connection.", kindRead,
 			pc.ConnectionServiceGetSchemaChangesProcedure, services.Connections.GetSchemaChanges),
+		rpcTool("list_stream_states", "List a connection's saved sync state: one entry per stream with its state_data (the JSON the source wrote as its last checkpoint, e.g. a cursor value) and the state_type (stream, global or legacy). "+
+			"Read this before update_stream_state.", kindRead,
+			pc.ConnectionServiceListStreamStatesProcedure, services.Connections.ListStreamStates),
 		rpcTool("get_configured_catalog", "Get a connection's current stream configuration: each selected stream with its sync mode, cursor, primary key, selected fields and mappers. Read it before configure_streams.", kindRead,
 			pc.ConnectionServiceGetConfiguredCatalogProcedure, services.Connections.GetConfiguredCatalog),
 		rpcTool("get_discovered_catalog", "Get the streams the connection's source offers, as last discovered: their schemas, supported sync modes, default cursors and primary keys.", kindRead,
@@ -187,6 +190,11 @@ func toolDefs(services Services) []toolDef {
 			pc.WorkflowServiceCreateWorkflowProcedure, services.Workflows.CreateWorkflow),
 		destructive(rpcTool("update_workflow", "Update a workflow.", kindWrite,
 			pc.WorkflowServiceUpdateWorkflowProcedure, services.Workflows.UpdateWorkflow)),
+		destructive(rpcTool("update_stream_state", "Replace the saved sync state of one stream of a connection with state_data, a JSON value passed as a string, "+
+			"for example to move an incremental cursor back so the next sync rereads from that point. "+
+			"Read list_stream_states first and keep the shape the source wrote. The next sync starts from the new state; "+
+			"a sync running at the same time can overwrite it with its own checkpoint, so change it while no sync of the connection runs.", kindWrite,
+			pc.ConnectionServiceUpdateStreamStateProcedure, services.Connections.UpdateStreamState)),
 		destructive(rpcTool("delete_source", "Delete a source.", kindWrite,
 			pc.SourceServiceDeleteSourceProcedure, services.Sources.DeleteSource)),
 		destructive(rpcTool("delete_destination", "Delete a destination.", kindWrite,
