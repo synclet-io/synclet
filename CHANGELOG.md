@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/synclet-io/synclet/compare/synclet-v1.4.1...synclet-v1.5.0) (2026-12-03)
+
+
+### Features
+
+* **mcp:** list and update stream state ([#75](https://github.com/synclet-io/synclet/issues/75)) ([6e9e2fe](https://github.com/synclet-io/synclet/commit/6e9e2fe414d5668e5d93eaaf98cbf40e8ed13c85))
+
 ## [1.4.1](https://github.com/synclet-io/synclet/compare/synclet-v1.4.0...synclet-v1.4.1) (2026-12-02)
 
 
