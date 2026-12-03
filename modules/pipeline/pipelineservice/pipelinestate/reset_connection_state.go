@@ -18,21 +18,24 @@ type ResetConnectionStateParams struct {
 
 // ResetConnectionState verifies workspace ownership and clears all state for a connection.
 type ResetConnectionState struct {
+	storage        pipelineservice.Storage
 	getConnection  *pipelineconnections.GetConnection
 	clearSyncState *ClearSyncState
 	audit          pipelineservice.AuditRecorder
 }
 
 // NewResetConnectionState creates a new ResetConnectionState use case.
-func NewResetConnectionState(getConnection *pipelineconnections.GetConnection, clearSyncState *ClearSyncState, audit pipelineservice.AuditRecorder) *ResetConnectionState {
+func NewResetConnectionState(storage pipelineservice.Storage, getConnection *pipelineconnections.GetConnection, clearSyncState *ClearSyncState, audit pipelineservice.AuditRecorder) *ResetConnectionState {
 	return &ResetConnectionState{
+		storage:        storage,
 		getConnection:  getConnection,
 		clearSyncState: clearSyncState,
 		audit:          audit,
 	}
 }
 
-// Execute verifies the connection belongs to the workspace and clears all state.
+// Execute verifies the connection belongs to the workspace, refuses while a
+// sync of the connection is scheduled, starting or running, and clears all state.
 func (uc *ResetConnectionState) Execute(ctx context.Context, params ResetConnectionStateParams) error {
 	conn, err := uc.getConnection.Execute(ctx, pipelineconnections.GetConnectionParams{
 		ID:          params.ConnectionID,
@@ -40,6 +43,10 @@ func (uc *ResetConnectionState) Execute(ctx context.Context, params ResetConnect
 	})
 	if err != nil {
 		return fmt.Errorf("connection not found in workspace: %w", err)
+	}
+
+	if err := ensureNoActiveSync(ctx, uc.storage, params.ConnectionID); err != nil {
+		return err
 	}
 
 	if err := uc.clearSyncState.Execute(ctx, ClearSyncStateParams{

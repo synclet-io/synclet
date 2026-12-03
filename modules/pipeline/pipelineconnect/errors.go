@@ -50,7 +50,8 @@ func mapError(err error) error {
 
 	if errors.Is(err, pipelineservice.ErrConnectorNotLinked) || errors.Is(err, pipelineservice.ErrNoCachedSpec) ||
 		errors.Is(err, pipelineservice.ErrWorkflowRunActive) || errors.Is(err, pipelineservice.ErrWorkflowRunNotFailed) ||
-		errors.Is(err, pipelineservice.ErrConnectionInWorkflow) || errors.Is(err, pipelineservice.ErrCatalogNotReady) {
+		errors.Is(err, pipelineservice.ErrConnectionInWorkflow) || errors.Is(err, pipelineservice.ErrCatalogNotReady) ||
+		errors.Is(err, pipelineservice.ErrConnectionSyncActive) {
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 

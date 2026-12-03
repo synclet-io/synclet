@@ -2,6 +2,7 @@ package pipelinestate_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/go-pnp/go-pnp/pkg/optionutil"
@@ -19,9 +20,33 @@ import (
 type connStateStorage struct {
 	*mockStorage
 	connections *fakeConnections
+	jobs        *fakeStateJobs
 }
 
 func (s *connStateStorage) Connections() pipelineservice.ConnectionsStorage { return s.connections }
+
+func (s *connStateStorage) Jobs() pipelineservice.JobsStorage { return s.jobs }
+
+// fakeStateJobs answers Find for a connection and a set of statuses.
+type fakeStateJobs struct {
+	pipelineservice.JobsStorage
+	jobs []*pipelineservice.Job
+}
+
+func (s *fakeStateJobs) Find(_ context.Context, f *pipelineservice.JobFilter, _ ...optionutil.Option[dbutil.SelectOptions]) ([]*pipelineservice.Job, error) {
+	connID := f.ConnectionID.(*filter.EqualsFilter[uuid.UUID]).Value
+	statuses := f.Status.(*filter.InFilter[pipelineservice.JobStatus]).Values
+
+	var found []*pipelineservice.Job
+
+	for _, job := range s.jobs {
+		if job.ConnectionID == connID && slices.Contains(statuses, job.Status) {
+			found = append(found, job)
+		}
+	}
+
+	return found, nil
+}
 
 type fakeConnections struct {
 	pipelineservice.ConnectionsStorage
@@ -48,9 +73,10 @@ func (r *recordingAudit) Record(_ context.Context, event pipelineservice.AuditEv
 }
 
 func newUpdateStreamState(conn *pipelineservice.Connection, audit pipelineservice.AuditRecorder) (*pipelinestate.UpdateStreamState, *connStateStorage) {
-	store := &connStateStorage{mockStorage: newMockStorage(), connections: &fakeConnections{conn: conn}}
+	store := &connStateStorage{mockStorage: newMockStorage(), connections: &fakeConnections{conn: conn}, jobs: &fakeStateJobs{}}
 
 	return pipelinestate.NewUpdateStreamState(
+		store,
 		pipelineconnections.NewGetConnection(store),
 		pipelinestate.NewSaveSyncState(store),
 		audit,
@@ -124,5 +150,45 @@ func TestUpdateStreamState_NoAuditOnFailure(t *testing.T) {
 		})
 		require.Error(t, err)
 		assert.Empty(t, audit.events)
+	})
+}
+
+func TestUpdateStreamState_RefusedWhileASyncIsActive(t *testing.T) {
+	conn := &pipelineservice.Connection{ID: uuid.New(), WorkspaceID: uuid.New(), Name: "pg -> bq"}
+
+	params := pipelinestate.UpdateStreamStateParams{
+		ConnectionID: conn.ID,
+		WorkspaceID:  conn.WorkspaceID,
+		StreamName:   "users",
+		StateData:    `{"cursor":"42"}`,
+	}
+
+	for name, status := range map[string]pipelineservice.JobStatus{
+		"scheduled": pipelineservice.JobStatusScheduled,
+		"starting":  pipelineservice.JobStatusStarting,
+		"running":   pipelineservice.JobStatusRunning,
+	} {
+		t.Run(name, func(t *testing.T) {
+			audit := &recordingAudit{}
+			uc, store := newUpdateStreamState(conn, audit)
+			store.jobs.jobs = []*pipelineservice.Job{{ID: uuid.New(), ConnectionID: conn.ID, Status: status}}
+
+			err := uc.Execute(context.Background(), params)
+			require.ErrorIs(t, err, pipelineservice.ErrConnectionSyncActive)
+			assert.NotContains(t, store.connStates.states, conn.ID)
+			assert.Empty(t, audit.events)
+		})
+	}
+
+	t.Run("finished jobs and other connections' jobs do not block", func(t *testing.T) {
+		uc, store := newUpdateStreamState(conn, &recordingAudit{})
+		store.jobs.jobs = []*pipelineservice.Job{
+			{ID: uuid.New(), ConnectionID: conn.ID, Status: pipelineservice.JobStatusCompleted},
+			{ID: uuid.New(), ConnectionID: conn.ID, Status: pipelineservice.JobStatusFailed},
+			{ID: uuid.New(), ConnectionID: uuid.New(), Status: pipelineservice.JobStatusRunning},
+		}
+
+		require.NoError(t, uc.Execute(context.Background(), params))
+		assert.Contains(t, store.connStates.states, conn.ID)
 	})
 }

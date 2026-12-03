@@ -21,23 +21,27 @@ type UpdateStreamStateParams struct {
 	StateData       string
 }
 
-// UpdateStreamState verifies workspace ownership and updates a stream's state.
+// UpdateStreamState verifies workspace ownership and updates a stream's state
+// while no sync of the connection is active.
 type UpdateStreamState struct {
+	storage       pipelineservice.Storage
 	getConnection *pipelineconnections.GetConnection
 	saveSyncState *SaveSyncState
 	audit         pipelineservice.AuditRecorder
 }
 
 // NewUpdateStreamState creates a new UpdateStreamState use case.
-func NewUpdateStreamState(getConnection *pipelineconnections.GetConnection, saveSyncState *SaveSyncState, audit pipelineservice.AuditRecorder) *UpdateStreamState {
+func NewUpdateStreamState(storage pipelineservice.Storage, getConnection *pipelineconnections.GetConnection, saveSyncState *SaveSyncState, audit pipelineservice.AuditRecorder) *UpdateStreamState {
 	return &UpdateStreamState{
+		storage:       storage,
 		getConnection: getConnection,
 		saveSyncState: saveSyncState,
 		audit:         audit,
 	}
 }
 
-// Execute verifies the connection, validates the JSON state data, and saves it.
+// Execute verifies the connection, validates the JSON state data, refuses while
+// a sync of the connection is scheduled, starting or running, and saves it.
 func (uc *UpdateStreamState) Execute(ctx context.Context, params UpdateStreamStateParams) error {
 	conn, err := uc.getConnection.Execute(ctx, pipelineconnections.GetConnectionParams{
 		ID:          params.ConnectionID,
@@ -49,6 +53,10 @@ func (uc *UpdateStreamState) Execute(ctx context.Context, params UpdateStreamSta
 
 	if !json.Valid([]byte(params.StateData)) {
 		return pipelineservice.ErrStateDataInvalidJSON
+	}
+
+	if err := ensureNoActiveSync(ctx, uc.storage, params.ConnectionID); err != nil {
+		return err
 	}
 
 	msg := &protocol.AirbyteStateMessage{
